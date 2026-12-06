@@ -23,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 #: 本轮定稿的版本（Lead 决定）。改版本号时**必须**同步这里、``metadata.yaml``、
 #: ``CHANGELOG.md`` 顶部节标题与 ``README.md`` 的版本提及 —— 用例会逐个核对。
-FINAL_VERSION = "0.3.0"
+FINAL_VERSION = "0.3.1"
 
 #: 未发布的中间版本号。只允许作为「未发布，本次合并为 0.3.0」的说明在 CHANGELOG
 #: 顶部节里出现**一次**；出现在别处就是残留（用户会以为线上跑的是那个版本）。

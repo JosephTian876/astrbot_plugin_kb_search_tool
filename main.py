@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Mapping
 
 from astrbot.api import FunctionTool, ToolSet, logger, sp
@@ -20,6 +21,12 @@ from astrbot.api.star import Context, Star
 #: 核心内置工具名。``kb_agentic_mode=true`` 时核心注册的是同一个类的同一个实例，
 #: 本插件只是把它交给模型，所以不会出现第二份实现。
 KB_TOOL_NAME = "astr_kb_search"
+
+#: AstrBot >= 4.30 内置知识库查询工具的新位置（4.30 移除了 ``get_builtin_tool``）。
+_ASTRBOT_430_KB_TOOL_MODULE = (
+    "astrbot.core.astr_agent_runtime.tools.knowledge_base_tools"
+)
+_ASTRBOT_430_KB_TOOL_CLASS = "KnowledgeBaseQueryTool"
 
 #: 核心按 priority 降序执行钩子（``core/star/star_handler.py``：
 #: ``sort(key=lambda h: -h.extras_configs["priority"])``），数值越大越先、负数越晚，
@@ -111,6 +118,37 @@ class _OnceLog:
 
     def __len__(self) -> int:
         return len(self._keys)
+
+
+def _resolve_kb_tool_430() -> tuple[FunctionTool | None, Exception | None]:
+    """尝试从 AstrBot >= 4.30 的 ``astr_agent_runtime`` 构造 ``KnowledgeBaseQueryTool``。
+
+    采用运行时延迟导入（不污染模块顶层导入，保证 4.23–4.29 与纯公开面替身零耦合）：
+    - 成功 → ``(tool_instance, None)``；
+    - 4.29 及更早版本不存在该模块 → ``(None, None)``，交由调用方平滑回退 ``get_builtin_tool``；
+    - 模块存在但内部依赖/构造失败 → ``(None, exc)``，若旧注册表也不可用则上报该异常。
+    """
+    try:
+        module = importlib.import_module(_ASTRBOT_430_KB_TOOL_MODULE)
+    except ModuleNotFoundError as exc:
+        missing = exc.name or ""
+        if (
+            missing == _ASTRBOT_430_KB_TOOL_MODULE
+            or _ASTRBOT_430_KB_TOOL_MODULE.startswith(f"{missing}.")
+        ):
+            return None, None
+        return None, exc
+    except Exception as exc:  # noqa: BLE001 - 外部运行期导入失败需留存并允许回退
+        return None, exc
+
+    tool_cls = getattr(module, _ASTRBOT_430_KB_TOOL_CLASS, None)
+    if tool_cls is None or not callable(tool_cls):
+        return None, None
+    try:
+        tool = tool_cls()
+    except Exception as exc:  # noqa: BLE001 - 工具构造异常需上报且可重试自愈
+        return None, exc
+    return tool, None
 
 
 def parse_bool_setting(value: object) -> bool | None:
@@ -594,44 +632,72 @@ class KBSearchToolPlugin(Star):
             type(tool_set).__name__,
         )
 
+    def _log_resolve_failure_once(self, exc: BaseException) -> None:
+        """取内置工具抛异常时的一次性 ERROR（保留自愈重试）。"""
+        if not self._resolve_failed:
+            self._resolve_failed = True
+            logger.error(
+                "[KBTool] 取不到内置工具 %s（后续请求会自动重试）: %s；"
+                "请确认 AstrBot >= 4.23 且核心内置工具可正常导入。",
+                KB_TOOL_NAME,
+                exc,
+            )
+
+    def _warn_resolve_missing_once(self) -> None:
+        """未抛异常但查无工具时的一次性 WARNING（保留自愈重试）。"""
+        if not self._resolve_missing:
+            self._resolve_missing = True
+            logger.warning(
+                "[KBTool] 内置工具注册表返回 None（没有抛异常），即当前核心没有登记 %s；"
+                "本次及后续请求都会自动重试，暂时不注入。"
+                "请确认 AstrBot >= 4.23 且该内置工具未被移除。",
+                KB_TOOL_NAME,
+            )
+
     def _resolve_tool(self) -> FunctionTool | None:
-        """取核心内置工具实例，成功即缓存。
+        """取核心内置工具实例，成功即缓存（双版本兼容 AstrBot 4.30+ 与 4.23–4.29）。
 
-        失败时**不**永久停用自己：``get_builtin_tool`` 会顺带导入全部内置工具模块，任一模块
-        导入失败都会让启动瞬间取不到工具；环境修好后应当自愈，而不是整个进程寿命内静默失效。
+        解析顺序：
+        1. **优先 AstrBot >= 4.30**：从
+           ``astrbot.core.astr_agent_runtime.tools.knowledge_base_tools``
+           实例化 ``KnowledgeBaseQueryTool``（4.30 移除了 ``get_builtin_tool``）；
+        2. **平滑回退 AstrBot 4.23–4.29**：调用
+           ``get_llm_tool_manager().get_builtin_tool("astr_kb_search")``。
 
-        两条失败路径分开报（修法不同）：**抛异常**用 ERROR（注册表/导入坏了），
-        **返回 None** 用 WARNING（名字没登记，实测核心只会抛异常，所以这属理论分支，
-        但它一旦发生就是"每请求重试 + 零日志"的静默失效）。
+        失败时**不**永久停用自己：环境/模块就绪后下一次请求会自动自愈。
+        两条失败路径分开报：**抛异常**用 ERROR，**返回 None/缺接口**用 WARNING。
         """
         if self._tool is not None:
             return self._tool
+
+        tool_430, err_430 = _resolve_kb_tool_430()
+        if tool_430 is not None:
+            self._tool = tool_430
+            return self._tool
+
         try:
-            self._tool = self.context.get_llm_tool_manager().get_builtin_tool(
-                KB_TOOL_NAME
-            )
+            manager = self.context.get_llm_tool_manager()
         except Exception as exc:  # noqa: BLE001 - 核心注册表的异常类型不可预期
-            if not self._resolve_failed:
-                self._resolve_failed = True
-                logger.error(
-                    "[KBTool] 取不到内置工具 %s（后续请求会自动重试）: %s；"
-                    "请确认 AstrBot >= 4.23 且核心内置工具可正常导入。",
-                    KB_TOOL_NAME,
-                    exc,
-                )
+            self._log_resolve_failure_once(exc)
             return None
-        if self._tool is None:
-            # 与异常分支区别：这里注册表本身是好用的，只是没能给出这个名字。
-            if not self._resolve_missing:
-                self._resolve_missing = True
-                logger.warning(
-                    "[KBTool] 内置工具注册表返回 None（没有抛异常），即当前核心没有登记 %s；"
-                    "本次及后续请求都会自动重试，暂时不注入。"
-                    "请确认 AstrBot >= 4.23 且该内置工具未被移除。",
-                    KB_TOOL_NAME,
-                )
+
+        getter = getattr(manager, "get_builtin_tool", None)
+        if callable(getter):
+            try:
+                self._tool = getter(KB_TOOL_NAME)
+            except Exception as exc:  # noqa: BLE001 - 核心注册表的异常类型不可预期
+                self._log_resolve_failure_once(exc)
+                return None
+            if self._tool is None:
+                self._warn_resolve_missing_once()
+                return None
+            return self._tool
+
+        if err_430 is not None:
+            self._log_resolve_failure_once(err_430)
             return None
-        return self._tool
+        self._warn_resolve_missing_once()
+        return None
 
     async def _kb_available(self, event: AstrMessageEvent) -> bool:
         """当前会话有没有可用知识库，判定顺序与核心 ``retrieve_knowledge_base`` 一致。

@@ -161,9 +161,12 @@ def _probe() -> dict[str, object]:
     assert handlers[0].extras_configs.get("priority") == module.HOOK_PRIORITY
     evidence["hook"] = [handlers[0].handler_full_name, module.HOOK_PRIORITY]
 
-    # 5. 真实对象驱动一次注入
+    # 5. 真实对象驱动一次注入（双版本兼容：4.23–4.29 用 get_builtin_tool，4.30+ 用 KnowledgeBaseQueryTool）
     manager = FunctionToolManager()
-    builtin_tool = manager.get_builtin_tool(module.KB_TOOL_NAME)
+    has_legacy_builtin = callable(getattr(manager, "get_builtin_tool", None))
+    builtin_tool = (
+        manager.get_builtin_tool(module.KB_TOOL_NAME) if has_legacy_builtin else None
+    )
     plugin = module.KBSearchToolPlugin(
         _StubContext(manager, {"kb_names": ["CONTRACT_KB"]})
     )
@@ -172,11 +175,23 @@ def _probe() -> dict[str, object]:
     asyncio.run(plugin.on_llm_request(_Event("contract:FriendMessage:1"), request))
 
     assert request.func_tool is not None, "钩子没有注入工具集"
-    assert request.func_tool.get_tool(module.KB_TOOL_NAME) is builtin_tool, (
-        "注入的必须就是核心缓存的那个实例"
-    )
+    injected_tool = request.func_tool.get_tool(module.KB_TOOL_NAME)
+    assert injected_tool is not None, "未注入 astr_kb_search"
+    if has_legacy_builtin:
+        assert injected_tool is builtin_tool, "注入的必须就是核心缓存的那个实例"
+    else:
+        from astrbot.core.astr_agent_runtime.tools.knowledge_base_tools import (
+            KnowledgeBaseQueryTool,
+        )
+
+        assert isinstance(injected_tool, KnowledgeBaseQueryTool), (
+            "AstrBot 4.30+ 注入的必须是 KnowledgeBaseQueryTool 实例"
+        )
     evidence["injected"] = [tool.name for tool in request.func_tool.tools]
     evidence["injected_is_core_instance"] = True
+    evidence["tool_resolution"] = (
+        "legacy_builtin" if has_legacy_builtin else "runtime_430"
+    )
 
     # 6. 版本差异：真实 Context 到底有哪些 provider 查询方法。
     #    ``get_using_provider_async`` 是 4.27.5 才出现的；4.23–4.26 只有同步版
