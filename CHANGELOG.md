@@ -1,5 +1,20 @@
 # 更新日志
 
+## 0.3.1 - 2026-12-07
+
+双版本兼容 **AstrBot 4.30+**（含 `v4.30.3`）与 **AstrBot 4.23–4.29**（含 `v4.29.4`）。
+
+### 修复与兼容
+
+- **修复 AstrBot 4.30+ 移除 `FunctionToolManager.get_builtin_tool()` 导致插件静默失效的问题**：
+  - `_resolve_tool()` 优先通过运行时延迟导入从 AstrBot 4.30 的
+    `astrbot.core.astr_agent_runtime.tools.knowledge_base_tools` 实例化
+    `KnowledgeBaseQueryTool` 并缓存；
+  - 在 AstrBot 4.23–4.29 上该模块不存在，自动平滑回退到原有的
+    `get_llm_tool_manager().get_builtin_tool("astr_kb_search")`；
+  - 保持顶层零 `astrbot.core` 私有导入，以及失败一次性告警与后续请求自动自愈语义不变。
+- 新增 4.29.4 / 4.30.3 双版本 Mock 单测（`tests/test_compat_430.py`）并扩展契约冒烟测试以同时覆盖 4.30+ 核心源码树。
+
 ## 0.3.0 - 2026-10-27
 
 注入前判定 provider 的工具能力 + 配置值健壮性。**默认开启**，新增 1 个配置键；

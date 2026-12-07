@@ -298,7 +298,8 @@ persona 里也不要再把知识库描述成目录树。
 | 4.23.0 | **支持**（声明下界）：`sp` / `ToolSet` / `get_config(umo=)` / `get_builtin_tool()` 均在；**没有 `get_using_provider_async()`**，0.3.0 的能力判定走同步 `get_using_provider` 回退，已在真实源码树上跑通 |
 | 4.24.5 / 4.25.6 / 4.26.8 / 4.27.5 | 用到的公开面与注入位置已逐 tag 核对一致；`get_using_provider_async()` 自 4.27.5 起存在（更早版本自动回退同步）；未做端到端实跑 |
 | 4.28.1 | **支持**，已在真实源码树上跑通 |
-| 4.29.1 | **支持**（当前生产版本），已在真实源码树上跑通（能力判定走 async 版） |
+| 4.29.1 / 4.29.4 | **支持**，已在真实源码树上跑通（能力判定走 async 版，内置工具走 `get_builtin_tool()` 回退） |
+| 4.30.0–4.30.3+ | **支持（0.3.1 起）**：优先从 `astr_agent_runtime.tools.knowledge_base_tools.KnowledgeBaseQueryTool` 解析内置工具，已在真实源码树上跑通 |
 
 ## 开发
 
