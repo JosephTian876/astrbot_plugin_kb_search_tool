@@ -411,3 +411,83 @@ def test_64_contract_smoke_is_actually_collected_by_pytest():
     readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
     assert "python -m pytest tests/test_contract_smoke.py -q" in readme
     assert "发布前手工跑一次" in readme
+
+
+def test_65_production_code_never_uses_stdlib_logging():
+    """插件市场日志规范（cloud.astrbot.app）：生产代码禁止使用内置 ``logging``。
+
+    所有非测试 ``.py`` 文件必须严格使用 ``from astrbot.api import logger``，不得出现
+    ``import logging`` / ``from logging`` / ``logging.*`` 或动态导入 ``"logging"``。
+    """
+    import ast
+
+    skip_dirs = {".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache"}
+    prod_files = sorted(
+        path
+        for path in REPO_ROOT.rglob("*.py")
+        if "tests" not in path.relative_to(REPO_ROOT).parts
+        and not any(part in skip_dirs for part in path.parts)
+    )
+    assert prod_files, "未扫描到任何生产 .py 文件"
+
+    offenders: list[str] = []
+    uses_astrbot_logger = False
+    for path in prod_files:
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    if alias.name == "logging" or alias.name.startswith("logging."):
+                        offenders.append(f"{rel}:{node.lineno}: import {alias.name}")
+            elif isinstance(node, ast.ImportFrom):
+                mod = node.module or ""
+                if mod == "logging" or mod.startswith("logging."):
+                    offenders.append(f"{rel}:{node.lineno}: from {mod}")
+                if mod == "astrbot.api" and any(a.name == "logger" for a in node.names):
+                    uses_astrbot_logger = True
+            elif (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "logging"
+            ):
+                offenders.append(f"{rel}:{node.lineno}: logging.{node.attr}")
+            elif isinstance(node, ast.Call):
+                fn = node.func
+                name = getattr(fn, "attr", None) or getattr(fn, "id", None)
+                if name in {"import_module", "__import__"}:
+                    for arg in node.args:
+                        if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                            if arg.value == "logging" or arg.value.startswith(
+                                "logging."
+                            ):
+                                offenders.append(
+                                    f"{rel}:{node.lineno}: {name}({arg.value!r})"
+                                )
+
+    assert offenders == [], "生产代码违规使用内置 logging:\n" + "\n".join(offenders)
+    assert uses_astrbot_logger, "生产代码必须通过 astrbot.api.logger 输出日志"
+
+
+def test_66_architecture_diagram_is_present_linked_and_timeless():
+    """架构图资产齐备、已嵌入 README，且不含易过期的版本号或文件行数。"""
+    png = REPO_ROOT / "docs" / "architecture.png"
+    html = REPO_ROOT / "docs" / "architecture.html"
+    assert png.is_file(), "缺少 docs/architecture.png"
+    assert html.is_file(), "缺少 docs/architecture.html"
+    assert png.read_bytes().startswith(b"\x89PNG\r\n\x1a\n"), (
+        "docs/architecture.png 不是有效 PNG"
+    )
+
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "docs/architecture.png" in readme, (
+        "README 未嵌入架构图 docs/architecture.png"
+    )
+
+    html_text = html.read_text(encoding="utf-8")
+    assert not re.search(r"\bv?\d+\.\d+\.\d+\b", html_text), (
+        "架构图 HTML 不应包含易过期的精确版本号"
+    )
+    assert not re.search(r"\d+\s*行", html_text), (
+        "架构图 HTML 不应包含易过期的文件行数统计"
+    )

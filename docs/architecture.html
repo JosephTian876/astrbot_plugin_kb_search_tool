@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>astrbot_plugin_kb_search_tool 架构图</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #f8fafc;
+      color: #0f172a;
+      font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+      padding: 20px 24px 24px;
+      width: 1440px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding: 0 4px;
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .title-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: #0891b2;
+      box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.16);
+      flex: none;
+    }
+    .title-main {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #0f172a;
+      font-family: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
+    }
+    .title-sub {
+      font-size: 14px;
+      font-weight: 500;
+      color: #64748b;
+      margin-left: 2px;
+    }
+    .meta-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      font-size: 12px;
+      font-weight: 600;
+      color: #334155;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .pill-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    .stage-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+      overflow: hidden;
+      margin-bottom: 14px;
+    }
+    svg.arch-svg {
+      display: block;
+      width: 1392px;
+      height: 696px;
+    }
+    .mono {
+      font-family: "Cascadia Mono", "Consolas", ui-monospace, monospace;
+    }
+    .sans {
+      font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    }
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+    .summary-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 15px 18px 16px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+    }
+    .summary-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      font-weight: 700;
+      color: #0f172a;
+      margin-bottom: 10px;
+    }
+    .summary-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex: none;
+    }
+    .summary-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .summary-list li {
+      position: relative;
+      padding-left: 13px;
+      font-size: 12.2px;
+      line-height: 1.5;
+      color: #475569;
+    }
+    .summary-list li::before {
+      content: "•";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: #94a3b8;
+      font-weight: 700;
+    }
+    .summary-list code {
+      font-family: "Cascadia Mono", "Consolas", monospace;
+      font-size: 11.4px;
+      background: #f1f5f9;
+      color: #0f172a;
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="header-left">
+      <span class="title-dot"></span>
+      <span class="title-main">astrbot_plugin_kb_search_tool</span>
+      <span class="title-sub">知识库检索常驻 · 系统架构</span>
+    </div>
+    <div class="meta-pills">
+      <span class="pill"><span class="pill-dot" style="background:#0891b2"></span>MIT · AstrBot 插件</span>
+      <span class="pill"><span class="pill-dot" style="background:#059669"></span>双内核工具解析与自愈</span>
+      <span class="pill"><span class="pill-dot" style="background:#7c3aed"></span>O1 纯内存静态预筛</span>
+      <span class="pill"><span class="pill-dot" style="background:#d97706"></span>Fail-Open 有界去重日志</span>
+    </div>
+  </div>
+
+  <div class="stage-card">
+    <svg class="arch-svg" viewBox="0 0 1392 696" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="grid-kb" width="28" height="28" patternUnits="userSpaceOnUse">
+          <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#eef2f6" stroke-width="1" />
+        </pattern>
+        <marker id="arr-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748b" />
+        </marker>
+        <marker id="arr-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0891b2" />
+        </marker>
+        <marker id="arr-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669" />
+        </marker>
+        <marker id="arr-rose" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e11d48" />
+        </marker>
+        <marker id="arr-purple" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#7c3aed" />
+        </marker>
+        <marker id="arr-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d97706" />
+        </marker>
+        <filter id="card-shadow" x="-4%" y="-6%" width="108%" height="116%">
+          <feDropShadow dx="0" dy="1.5" stdDeviation="2.2" flood-color="#0f172a" flood-opacity="0.06" />
+        </filter>
+      </defs>
+
+      <!-- Subtle grid background -->
+      <rect x="0" y="0" width="1392" height="696" fill="url(#grid-kb)" />
+
+      <!-- Dashed Plugin Internal Boundary -->
+      <rect x="224" y="24" width="934" height="608" rx="16"
+            fill="rgba(255, 251, 235, 0.28)" stroke="#d97706" stroke-width="1.6" stroke-dasharray="7 5" />
+      <rect x="240" y="13" width="626" height="22" rx="6" fill="#ffffff" />
+      <text x="250" y="28" class="mono" font-size="11.5" font-weight="600" fill="#b45309">
+        main.py：单文件零运行时依赖 · 仅用 astrbot.api.logger · 零持久化 · 不改 kb_agentic_mode
+      </text>
+
+      <!-- ==================== CONNECTIONS (below cards, labels above) ==================== -->
+
+      <!-- Left Top (Config) -> Col1 Top (Bool Whitelist) -->
+      <path d="M 192 108 L 240 108" fill="none" stroke="#059669" stroke-width="1.9" marker-end="url(#arr-emerald)" />
+
+      <!-- Col1 Top (Bool Whitelist) -> Col1 Mid (ENTRY) -->
+      <path d="M 358 164 L 358 210" fill="none" stroke="#059669" stroke-width="1.8" marker-end="url(#arr-emerald)" />
+
+      <!-- Left Mid (Agent Pipeline) -> Col1 Mid (ENTRY) -->
+      <path d="M 192 278 L 240 278" fill="none" stroke="#0891b2" stroke-width="2" marker-end="url(#arr-cyan)" />
+
+      <!-- Col1 Mid (ENTRY) -> Col1 Bottom (_OnceLog) -->
+      <path d="M 358 340 L 358 490" fill="none" stroke="#7c3aed" stroke-width="1.7" stroke-dasharray="5 4" marker-end="url(#arr-purple)" />
+
+      <!-- Col1 Bottom (_OnceLog) -> Left Bottom (astrbot.api.logger) -->
+      <path d="M 246 547 L 198 547" fill="none" stroke="#7c3aed" stroke-width="1.8" marker-end="url(#arr-purple)" />
+
+      <!-- Col1 Mid (ENTRY) -> Col2 Gate 1 (_resolve_tool) -->
+      <path d="M 470 278 L 508 278 L 508 100 L 542 100" fill="none" stroke="#059669" stroke-width="2" marker-end="url(#arr-emerald)" />
+
+      <!-- Col2 Vertical 4-Gate Pipeline -->
+      <path d="M 668 152 L 668 186" fill="none" stroke="#059669" stroke-width="2" marker-end="url(#arr-emerald)" />
+      <path d="M 668 296 L 668 330" fill="none" stroke="#059669" stroke-width="2" marker-end="url(#arr-emerald)" />
+      <path d="M 668 440 L 668 476" fill="none" stroke="#e11d48" stroke-width="2" marker-end="url(#arr-rose)" />
+
+      <!-- Gate 1 <-> Col3 Row 1 (Dual Resolver) -->
+      <path d="M 794 100 L 844 100" fill="none" stroke="#d97706" stroke-width="1.9" marker-start="url(#arr-amber)" marker-end="url(#arr-amber)" />
+
+      <!-- Gate 4 -> Col3 Row 2 (O1 Static Prefilter) -->
+      <path d="M 788 516 L 818 516 L 818 248 L 844 248" fill="none" stroke="#7c3aed" stroke-width="1.9" marker-end="url(#arr-purple)" />
+
+      <!-- Col3 Row 2 (O1 Prefilter) -> Col3 Row 3 (Full Provider Resolution) -->
+      <path d="M 992 304 L 992 338" fill="none" stroke="#d97706" stroke-width="2" marker-end="url(#arr-amber)" />
+
+      <!-- Col3 Row 3 (Full Provider Resolution) -> Col3 Row 4 (Final Injection) -->
+      <path d="M 992 450 L 992 482" fill="none" stroke="#059669" stroke-width="2" marker-end="url(#arr-emerald)" />
+
+      <!-- Gate 4 -> Col3 Row 4 (Direct Inject on switch-off / prefilter hit) -->
+      <path d="M 788 556 L 844 556" fill="none" stroke="#059669" stroke-width="1.9" stroke-dasharray="5 3" marker-end="url(#arr-emerald)" />
+
+      <!-- Col3 -> Right External Nodes -->
+      <path d="M 1134 100 L 1184 100" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arr-slate)" />
+      <path d="M 1134 256 L 1184 256" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arr-slate)" />
+      <path d="M 1134 396 L 1184 396" fill="none" stroke="#64748b" stroke-width="1.8" marker-end="url(#arr-slate)" />
+      <path d="M 1134 542 L 1184 542" fill="none" stroke="#059669" stroke-width="2" marker-end="url(#arr-emerald)" />
+
+      <!-- ==================== EXTERNAL NODES (LEFT) ==================== -->
+
+      <!-- WebUI & Session Config -->
+      <g filter="url(#card-shadow)">
+        <rect x="24" y="56" width="168" height="104" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6" />
+        <rect x="36" y="67" width="46" height="17" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="1" />
+        <text x="59" y="79" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#475569">CONFIG</text>
+        <text x="108" y="100" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#0f172a">配置与会话偏好</text>
+        <text x="108" y="120" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">_conf_schema.json</text>
+        <text x="108" y="138" text-anchor="middle" class="sans" font-size="10.6" fill="#64748b">三项开关 · kb_ids / kb_names</text>
+      </g>
+
+      <!-- Main Agent Request Pipeline -->
+      <g filter="url(#card-shadow)">
+        <rect x="24" y="222" width="168" height="112" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6" />
+        <rect x="36" y="233" width="42" height="17" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="1" />
+        <text x="57" y="245" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#475569">AGENT</text>
+        <text x="108" y="266" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#0f172a">内置 Agent 主链路</text>
+        <text x="108" y="286" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">runner_type = local</text>
+        <text x="108" y="304" text-anchor="middle" class="sans" font-size="10.6" fill="#64748b">保留核心知识库自动注入</text>
+        <text x="108" y="321" text-anchor="middle" class="sans" font-size="10.2" fill="#64748b">不拦截 cron / 第三方运行器</text>
+      </g>
+
+      <!-- AstrBot Public Logger -->
+      <g filter="url(#card-shadow)">
+        <rect x="24" y="496" width="168" height="102" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6" />
+        <rect x="36" y="507" width="48" height="17" rx="4" fill="#ffffff" stroke="#c4b5fd" stroke-width="1" />
+        <text x="60" y="519" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#7c3aed">LOGGER</text>
+        <text x="108" y="540" text-anchor="middle" class="sans" font-size="13.2" font-weight="700" fill="#0f172a">AstrBot 公共日志</text>
+        <text x="108" y="560" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">astrbot.api.logger</text>
+        <text x="108" y="578" text-anchor="middle" class="sans" font-size="10.6" fill="#64748b">零内置 logging · 市场合规</text>
+      </g>
+
+      <!-- ==================== INTERNAL COLUMN 1 ==================== -->
+
+      <!-- Config Whitelist Parser -->
+      <g filter="url(#card-shadow)">
+        <rect x="246" y="52" width="224" height="112" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.8" />
+        <rect x="258" y="63" width="46" height="17" rx="4" fill="#ffffff" stroke="#6ee7b7" stroke-width="1" />
+        <text x="281" y="75" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#059669">CONFIG</text>
+        <text x="458" y="75" text-anchor="end" class="sans" font-size="10.2" fill="#047857">启动期解析</text>
+        <text x="358" y="97" text-anchor="middle" class="mono" font-size="13" font-weight="700" fill="#0f172a">parse_bool_setting</text>
+        <text x="358" y="117" text-anchor="middle" class="sans" font-size="11" fill="#334155">显式布尔白名单 · 防 "false" 反转</text>
+        <text x="358" y="135" text-anchor="middle" class="sans" font-size="10.6" fill="#047857">非法值回落默认 + 拼错键一次性告警</text>
+        <text x="358" y="152" text-anchor="middle" class="sans" font-size="10.4" fill="#64748b">启动即预探工具可用性</text>
+      </g>
+
+      <!-- Entry Hook -->
+      <g filter="url(#card-shadow)">
+        <rect x="246" y="216" width="224" height="124" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="2" />
+        <rect x="258" y="227" width="42" height="17" rx="4" fill="#ffffff" stroke="#67e8f9" stroke-width="1" />
+        <text x="279" y="239" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#0891b2">ENTRY</text>
+        <text x="458" y="239" text-anchor="end" class="sans" font-size="10.2" fill="#0e7490">低优先级钩子</text>
+        <text x="358" y="262" text-anchor="middle" class="mono" font-size="13.8" font-weight="700" fill="#0f172a">on_llm_request</text>
+        <text x="358" y="282" text-anchor="middle" class="mono" font-size="10.8" fill="#334155">priority = -310000</text>
+        <text x="358" y="301" text-anchor="middle" class="sans" font-size="11" fill="#334155">排在普通插件之后原位追加工具</text>
+        <text x="358" y="320" text-anchor="middle" class="sans" font-size="10.6" fill="#0e7490">外层全异常 Fail-Open · 绝不中断对话</text>
+      </g>
+
+      <!-- Bounded Deduplicated Logging -->
+      <g filter="url(#card-shadow)">
+        <rect x="246" y="496" width="224" height="102" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8" />
+        <rect x="258" y="507" width="52" height="17" rx="4" fill="#ffffff" stroke="#c4b5fd" stroke-width="1" />
+        <text x="284" y="519" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#7c3aed">DEDUP</text>
+        <text x="458" y="519" text-anchor="end" class="sans" font-size="10.2" fill="#6d28d9">有界防刷屏</text>
+        <text x="358" y="541" text-anchor="middle" class="mono" font-size="13.5" font-weight="700" fill="#0f172a">_OnceLog 护栏</text>
+        <text x="358" y="561" text-anchor="middle" class="sans" font-size="10.9" fill="#334155">DEBUG / ERROR 独立 64 种上限</text>
+        <text x="358" y="579" text-anchor="middle" class="sans" font-size="10.5" fill="#6d28d9">按类型+前80字去重 · 满额提示一次</text>
+      </g>
+
+      <!-- ==================== INTERNAL COLUMN 2 (4-GATE PIPELINE) ==================== -->
+
+      <!-- Gate 1: Tool Resolution -->
+      <g filter="url(#card-shadow)">
+        <rect x="548" y="48" width="240" height="104" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.8" />
+        <rect x="560" y="59" width="48" height="17" rx="4" fill="#ffffff" stroke="#6ee7b7" stroke-width="1" />
+        <text x="584" y="71" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#059669">GATE 1</text>
+        <text x="776" y="71" text-anchor="end" class="sans" font-size="10.2" fill="#047857">解析与自愈</text>
+        <text x="668" y="93" text-anchor="middle" class="mono" font-size="13.5" font-weight="700" fill="#0f172a">_resolve_tool()</text>
+        <text x="668" y="113" text-anchor="middle" class="sans" font-size="11" fill="#334155">解析成功后缓存核心内置工具实例</text>
+        <text x="668" y="132" text-anchor="middle" class="sans" font-size="10.6" fill="#047857">失败分异常/缺失一次性告警 · 后续自愈</text>
+      </g>
+
+      <!-- Gate 2: ToolSet Safety & Dedup -->
+      <g filter="url(#card-shadow)">
+        <rect x="548" y="192" width="240" height="104" rx="12" fill="#ecfeff" stroke="#0891b2" stroke-width="1.8" />
+        <rect x="560" y="203" width="48" height="17" rx="4" fill="#ffffff" stroke="#67e8f9" stroke-width="1" />
+        <text x="584" y="215" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#0891b2">GATE 2</text>
+        <text x="776" y="215" text-anchor="end" class="sans" font-size="10.2" fill="#0e7490">幂等判重</text>
+        <text x="668" y="237" text-anchor="middle" class="mono" font-size="13.4" font-weight="700" fill="#0f172a">ToolSet 安全校验</text>
+        <text x="668" y="257" text-anchor="middle" class="sans" font-size="11" fill="#334155">缺 get_tool/add_tool 一次性告警跳过</text>
+        <text x="668" y="276" text-anchor="middle" class="sans" font-size="10.6" fill="#0e7490">已有同名工具原样跳过 · None 自动新建</text>
+      </g>
+
+      <!-- Gate 3: KB Availability -->
+      <g filter="url(#card-shadow)">
+        <rect x="548" y="336" width="240" height="104" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.8" />
+        <rect x="560" y="347" width="48" height="17" rx="4" fill="#ffffff" stroke="#6ee7b7" stroke-width="1" />
+        <text x="584" y="359" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#059669">GATE 3</text>
+        <text x="776" y="359" text-anchor="end" class="sans" font-size="10.2" fill="#047857">与核心同序</text>
+        <text x="668" y="381" text-anchor="middle" class="mono" font-size="13.5" font-weight="700" fill="#0f172a">_kb_available()</text>
+        <text x="668" y="401" text-anchor="middle" class="sans" font-size="11" fill="#334155">会话 sp.session_get kb_ids 优先</text>
+        <text x="668" y="420" text-anchor="middle" class="sans" font-size="10.6" fill="#047857">回落主配置 kb_names · 异常 Fail-Open</text>
+      </g>
+
+      <!-- Gate 4: Provider Capability Gate -->
+      <g filter="url(#card-shadow)">
+        <rect x="548" y="482" width="240" height="114" rx="12" fill="#fff1f2" stroke="#e11d48" stroke-width="1.8" />
+        <rect x="560" y="493" width="48" height="17" rx="4" fill="#ffffff" stroke="#fda4af" stroke-width="1" />
+        <text x="584" y="505" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#e11d48">GATE 4</text>
+        <text x="776" y="505" text-anchor="end" class="sans" font-size="10.2" fill="#be123c">只读能力闸门</text>
+        <text x="668" y="527" text-anchor="middle" class="mono" font-size="13.2" font-weight="700" fill="#0f172a">tool_use 能力判定</text>
+        <text x="668" y="547" text-anchor="middle" class="sans" font-size="11" fill="#334155">仅非空 list 且缺 tool_use 时跳过</text>
+        <text x="668" y="566" text-anchor="middle" class="sans" font-size="10.6" fill="#334155">None / [] / 图片回退一律放行</text>
+        <text x="668" y="584" text-anchor="middle" class="sans" font-size="10.3" fill="#be123c">按 (provider, model) 去重告警一次</text>
+      </g>
+
+      <!-- ==================== INTERNAL COLUMN 3 (BACKENDS & FAST PATH) ==================== -->
+
+      <!-- Dual-Kernel Tool Resolver -->
+      <g filter="url(#card-shadow)">
+        <rect x="850" y="48" width="284" height="104" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" />
+        <rect x="862" y="59" width="56" height="18" rx="4" fill="#d97706" />
+        <text x="890" y="72" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#ffffff">RESOLVE</text>
+        <text x="1024" y="73" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#0f172a">双路径工具源平滑兼容</text>
+        <text x="992" y="98" text-anchor="middle" class="sans" font-size="11" fill="#334155">优先：运行期延迟导入 KnowledgeBaseQueryTool</text>
+        <text x="992" y="117" text-anchor="middle" class="sans" font-size="11" fill="#334155">回退：get_llm_tool_manager().get_builtin_tool</text>
+        <text x="992" y="136" text-anchor="middle" class="sans" font-size="10.4" fill="#92400e">顶层零 astrbot.core 私有导入 · 跨代无感切换</text>
+      </g>
+
+      <!-- O1 Static Prefilter -->
+      <g filter="url(#card-shadow)">
+        <rect x="850" y="192" width="284" height="112" rx="12" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.8" />
+        <rect x="862" y="203" width="66" height="18" rx="4" fill="#7c3aed" />
+        <text x="895" y="216" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#ffffff">FAST PATH</text>
+        <text x="1028" y="217" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#0f172a">O1 纯内存静态预筛</text>
+        <text x="992" y="242" text-anchor="middle" class="sans" font-size="11" fill="#334155">无 selected_provider 时比对配置与加载表</text>
+        <text x="992" y="261" text-anchor="middle" class="sans" font-size="11" fill="#334155">要求 chat ID 集合全一致（防 terminate 窗口）</text>
+        <text x="992" y="280" text-anchor="middle" class="sans" font-size="10.4" fill="#6d28d9">全量扫描（含禁用项）无缺 tool_use 即免查 DB</text>
+      </g>
+
+      <!-- Full Provider Resolution Fallback -->
+      <g filter="url(#card-shadow)">
+        <rect x="850" y="344" width="284" height="106" rx="12" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" />
+        <rect x="862" y="355" width="62" height="18" rx="4" fill="#b45309" />
+        <text x="893" y="368" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#ffffff">FALLBACK</text>
+        <text x="1028" y="369" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#0f172a">会话实际 Provider 解析</text>
+        <text x="992" y="394" text-anchor="middle" class="sans" font-size="11" fill="#334155">会话级 selected_provider → get_provider_by_id</text>
+        <text x="992" y="413" text-anchor="middle" class="sans" font-size="11" fill="#334155">优先 get_using_provider_async 异步点查</text>
+        <text x="992" y="432" text-anchor="middle" class="sans" font-size="10.4" fill="#92400e">旧核心自动回退同步 get_using_provider</text>
+      </g>
+
+      <!-- Final Tool Injection -->
+      <g filter="url(#card-shadow)">
+        <rect x="850" y="488" width="284" height="108" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="2" />
+        <rect x="862" y="499" width="52" height="18" rx="4" fill="#059669" />
+        <text x="888" y="512" text-anchor="middle" class="mono" font-size="9.5" font-weight="700" fill="#ffffff">INJECT</text>
+        <text x="1024" y="513" text-anchor="middle" class="sans" font-size="13" font-weight="700" fill="#0f172a">原位追加 astr_kb_search</text>
+        <text x="992" y="538" text-anchor="middle" class="sans" font-size="11" fill="#334155">ToolSet.add_tool(tool) 追加进 req.func_tool</text>
+        <text x="992" y="557" text-anchor="middle" class="sans" font-size="11" fill="#334155">不改 kb_agentic_mode · 不覆盖已有实例</text>
+        <text x="992" y="576" text-anchor="middle" class="sans" font-size="10.4" fill="#047857">DEBUG 详记工具数与实际判定对象标签</text>
+      </g>
+
+      <!-- ==================== EXTERNAL NODES (RIGHT) ==================== -->
+
+      <!-- Builtin Tool Registry -->
+      <g filter="url(#card-shadow)">
+        <rect x="1190" y="54" width="178" height="92" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6" />
+        <text x="1279" y="84" text-anchor="middle" class="sans" font-size="13.4" font-weight="700" fill="#0f172a">AstrBot 内置工具</text>
+        <text x="1279" y="105" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">astr_agent_runtime</text>
+        <text x="1279" y="124" text-anchor="middle" class="mono" font-size="10.2" fill="#64748b">FunctionToolManager</text>
+      </g>
+
+      <!-- Provider Manager & SQLite SP -->
+      <g filter="url(#card-shadow)">
+        <rect x="1190" y="232" width="178" height="196" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6" />
+        <text x="1279" y="280" text-anchor="middle" class="sans" font-size="13.4" font-weight="700" fill="#0f172a">Provider 与 SP 存储</text>
+        <text x="1279" y="305" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">get_all_providers()</text>
+        <text x="1279" y="326" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">get_config(umo=...)</text>
+        <line x1="1212" y1="344" x2="1346" y2="344" stroke="#cbd5e1" stroke-width="1" stroke-dasharray="3 3" />
+        <text x="1279" y="366" text-anchor="middle" class="mono" font-size="10.2" fill="#475569">get_provider_by_id()</text>
+        <text x="1279" y="387" text-anchor="middle" class="mono" font-size="10.2" fill="#64748b">async / sync SQLite</text>
+        <text x="1279" y="408" text-anchor="middle" class="sans" font-size="10.4" fill="#64748b">只读查询 · 绝不写入</text>
+      </g>
+
+      <!-- Main Chat LLM -->
+      <g filter="url(#card-shadow)">
+        <rect x="1190" y="492" width="178" height="100" rx="12" fill="#f1f5f9" stroke="#64748b" stroke-width="1.6" />
+        <text x="1279" y="523" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#0f172a">主对话模型 (LLM)</text>
+        <text x="1279" y="544" text-anchor="middle" class="sans" font-size="11" fill="#475569">自动注入知识库上下文</text>
+        <text x="1279" y="563" text-anchor="middle" class="sans" font-size="10.8" fill="#059669">+ 按需调用 astr_kb_search</text>
+        <text x="1279" y="580" text-anchor="middle" class="sans" font-size="10.2" fill="#64748b">兼得双轨检索能力</text>
+      </g>
+
+      <!-- ==================== EDGE LABEL PILLS (drawn on top) ==================== -->
+      <!-- Config -> Bool Parser -->
+      <rect x="195" y="87" width="44" height="17" rx="4" fill="#ffffff" />
+      <text x="217" y="99" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#059669">加载配置</text>
+
+      <!-- Bool Parser -> ENTRY -->
+      <rect x="331" y="177" width="54" height="18" rx="4" fill="#ffffff" />
+      <text x="358" y="190" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#059669">校验开关</text>
+
+      <!-- Agent -> ENTRY -->
+      <rect x="195" y="257" width="44" height="17" rx="4" fill="#ffffff" />
+      <text x="217" y="269" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#0891b2">触发钩子</text>
+
+      <!-- ENTRY -> _OnceLog -->
+      <rect x="320" y="405" width="76" height="18" rx="4" fill="#ffffff" />
+      <text x="358" y="418" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#7c3aed">异常/未知去重</text>
+
+      <!-- _OnceLog -> Logger -->
+      <rect x="195" y="526" width="46" height="17" rx="4" fill="#ffffff" />
+      <text x="218" y="538" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#7c3aed">合规输出</text>
+
+      <!-- ENTRY -> Gate 1 -->
+      <rect x="477" y="176" width="62" height="18" rx="4" fill="#ffffff" />
+      <text x="508" y="189" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#059669">进入四道门</text>
+
+      <!-- Gate 1 -> Gate 2 -->
+      <rect x="635" y="160" width="66" height="18" rx="4" fill="#ffffff" />
+      <text x="668" y="173" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#059669">已取到工具</text>
+
+      <!-- Gate 2 -> Gate 3 -->
+      <rect x="635" y="304" width="66" height="18" rx="4" fill="#ffffff" />
+      <text x="668" y="317" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#059669">无同名重复</text>
+
+      <!-- Gate 3 -> Gate 4 -->
+      <rect x="631" y="449" width="74" height="18" rx="4" fill="#ffffff" />
+      <text x="668" y="462" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#e11d48">知识库可用</text>
+
+      <!-- Gate 1 <-> Resolver -->
+      <rect x="794" y="79" width="50" height="17" rx="4" fill="#ffffff" />
+      <text x="819" y="91" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#b45309">延迟/回退</text>
+
+      <!-- Gate 4 -> O1 Prefilter -->
+      <rect x="792" y="370" width="52" height="18" rx="4" fill="#ffffff" />
+      <text x="818" y="383" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#7c3aed">预筛优先</text>
+
+      <!-- O1 Prefilter -> Full Provider Fallback -->
+      <rect x="944" y="311" width="96" height="18" rx="4" fill="#ffffff" />
+      <text x="992" y="324" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#b45309">证明不了退回</text>
+
+      <!-- Full Provider -> Inject -->
+      <rect x="944" y="456" width="96" height="18" rx="4" fill="#ffffff" />
+      <text x="992" y="469" text-anchor="middle" class="sans" font-size="10" font-weight="600" fill="#059669">支持 / Fail-Open</text>
+
+      <!-- Gate 4 -> Inject (fast / bypass) -->
+      <rect x="792" y="535" width="54" height="17" rx="4" fill="#ffffff" />
+      <text x="819" y="547" text-anchor="middle" class="sans" font-size="9.6" font-weight="600" fill="#059669">命中/关闭</text>
+
+      <!-- ==================== LEGEND STRIP ==================== -->
+      <g transform="translate(30, 650)">
+        <text x="0" y="17" class="sans" font-size="12" font-weight="700" fill="#334155">图例 Legend</text>
+
+        <rect x="86" y="6" width="16" height="13" rx="3.5" fill="#ecfeff" stroke="#0891b2" stroke-width="1.4" />
+        <text x="108" y="17" class="sans" font-size="11.5" fill="#475569">钩子入口与校验 (Entry)</text>
+
+        <rect x="256" y="6" width="16" height="13" rx="3.5" fill="#ecfdf5" stroke="#059669" stroke-width="1.4" />
+        <text x="278" y="17" class="sans" font-size="11.5" fill="#475569">核心解析与注入 (Core)</text>
+
+        <rect x="424" y="6" width="16" height="13" rx="3.5" fill="#fff1f2" stroke="#e11d48" stroke-width="1.4" />
+        <text x="446" y="17" class="sans" font-size="11.5" fill="#475569">能力闸门 (Capability Gate)</text>
+
+        <rect x="614" y="6" width="16" height="13" rx="3.5" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.4" />
+        <text x="636" y="17" class="sans" font-size="11.5" fill="#475569">O1 预筛与去重 (Fast Path)</text>
+
+        <rect x="798" y="6" width="16" height="13" rx="3.5" fill="#fffbeb" stroke="#d97706" stroke-width="1.4" />
+        <text x="820" y="17" class="sans" font-size="11.5" fill="#475569">跨代回退兼容 (Fallback)</text>
+
+        <rect x="978" y="6" width="16" height="13" rx="3.5" fill="#f1f5f9" stroke="#64748b" stroke-width="1.4" />
+        <text x="1000" y="17" class="sans" font-size="11.5" fill="#475569">宿主运行环境 / 外部对象 (External)</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="summary-grid">
+    <div class="summary-card">
+      <div class="summary-title">
+        <span class="summary-dot" style="background:#059669"></span>
+        <span>双轨知识库与跨内核兼容</span>
+      </div>
+      <ul class="summary-list">
+        <li>保持 <code>kb_agentic_mode=false</code> 不变，在 <code>on_llm_request</code>（<code>priority=-310000</code>）原位追加 <code>astr_kb_search</code>，兼得自动检索注入与模型主动调用</li>
+        <li><code>_resolve_tool()</code> 优先运行期延迟导入 <code>KnowledgeBaseQueryTool</code>，缺席自动回退 <code>get_builtin_tool()</code>，顶层零私有导入</li>
+        <li>启动即探测工具可用性，失败只报一次且不永久停用，环境修复后下一次请求自动自愈</li>
+        <li>严格先 <code>get_tool()</code> 判重再 <code>add_tool()</code>，不覆盖核心或第三方钩子已注册的同名工具</li>
+      </ul>
+    </div>
+
+    <div class="summary-card">
+      <div class="summary-title">
+        <span class="summary-dot" style="background:#7c3aed"></span>
+        <span>O1 静态预筛与只读能力闸门</span>
+      </div>
+      <ul class="summary-list">
+        <li><code>prefilter_proves_support()</code> 纯内存比对配置与已加载 chat ID 集合（堵住重载 <code>terminate</code> 窗口），全量含禁用条目无缺 <code>tool_use</code> 即跳过 DB 点查</li>
+        <li>预筛无法证明或存在会话级 <code>selected_provider</code> 时退回完整解析：优先 <code>get_using_provider_async()</code>，旧核心自动回退同步 <code>get_using_provider()</code></li>
+        <li>能力判定只认单一否定信号（<code>modalities</code> 为非空 list 且不含 <code>tool_use</code>），缺键、空列表、异常或图片切 fallback 一律 Fail-Open 放行</li>
+        <li>全程只读不写文件、不建表、不改配置与会话选模，热重载天然安全</li>
+      </ul>
+    </div>
+
+    <div class="summary-card">
+      <div class="summary-title">
+        <span class="summary-dot" style="background:#d97706"></span>
+        <span>配置健壮性、有界日志与市场合规</span>
+      </div>
+      <ul class="summary-list">
+        <li><code>parse_bool_setting()</code> 走显式布尔白名单，杜绝手改 JSON 中 <code>bool("false")</code> 静默反转，非法值回落默认并提示拼错键名</li>
+        <li><code>_OnceLog</code> 为 DEBUG 未知原因与 ERROR 工具异常各设独立 64 种去重上界，杜绝动态异常文本引发内存增长与日志刷屏</li>
+        <li>非标准第三方 <code>func_tool</code> 降级为一次性 WARNING 跳过，全链路异常不冒泡、绝不打断正常对话</li>
+        <li>全仓生产代码零内置 <code>logging</code> 依赖，严格使用 <code>astrbot.api.logger</code>，由静态 AST 合规护栏与公开面替身单测持续守护</li>
+      </ul>
+    </div>
+  </div>
+</body>
+</html>

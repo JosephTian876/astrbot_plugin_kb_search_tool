@@ -5,6 +5,14 @@
 
 ---
 
+## 系统架构
+
+![知识库检索常驻 系统架构图](docs/architecture.png)
+
+> 架构源文件见 [`docs/architecture.html`](docs/architecture.html)。
+
+---
+
 ## 1. 适用前提
 
 本插件只在下面三个条件同时成立时才有意义：
