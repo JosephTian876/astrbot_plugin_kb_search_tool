@@ -23,7 +23,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 #: 本轮定稿的版本（Lead 决定）。改版本号时**必须**同步这里、``metadata.yaml``、
 #: ``CHANGELOG.md`` 顶部节标题与 ``README.md`` 的版本提及 —— 用例会逐个核对。
-FINAL_VERSION = "0.3.1"
+FINAL_VERSION = "0.3.2"
 
 #: 未发布的中间版本号。只允许作为「未发布，本次合并为 0.3.0」的说明在 CHANGELOG
 #: 顶部节里出现**一次**；出现在别处就是残留（用户会以为线上跑的是那个版本）。
@@ -359,8 +359,8 @@ def test_63_promise_is_backed_by_a_runnable_test_not_by_the_offline_matrix():
     )
     assert 'config={"respect_provider_tool_support": False}' in block
     assert "provider_calls == []" in block, "必须断言 provider 一次都没查"
-    assert "messages(logs, logging.DEBUG) ==" in block, "必须逐字断言日志"
-    assert "messages(logs, logging.WARNING) ==" in block, (
+    assert "messages(logs, stub.DEBUG) ==" in block, "必须逐字断言日志"
+    assert "messages(logs, stub.WARNING) ==" in block, (
         "kb_names=[] 分支必须逐字断言那条 WARNING 的文案（第 3 处差异）"
     )
     assert "只提示一次" in block, "第 3 处差异的具体文案必须被钉在 test_29 里"
@@ -413,47 +413,61 @@ def test_64_contract_smoke_is_actually_collected_by_pytest():
     assert "发布前手工跑一次" in readme
 
 
-def test_65_production_code_never_uses_stdlib_logging():
-    """插件市场日志规范（cloud.astrbot.app）：生产代码禁止使用内置 ``logging``。
+def test_65_entire_repo_never_uses_stdlib_logging_or_forbidden_constructs():
+    """插件市场全仓 AST 合规门禁（cloud.astrbot.app）：含 tests/ 在内禁止使用标准库 ``logging``。
 
-    所有非测试 ``.py`` 文件必须严格使用 ``from astrbot.api import logger``，不得出现
-    ``import logging`` / ``from logging`` / ``logging.*`` 或动态导入 ``"logging"``。
+    全仓所有 ``.py`` 文件均不得出现 ``import logging`` / ``from logging`` / ``logging.*`` /
+    动态导入 ``"logging"``，且不得定义 ``__del__``；生产代码禁止 ``print()`` 且必须通过
+    ``from astrbot.api import logger`` 输出日志。
     """
     import ast
 
     skip_dirs = {".git", ".venv", "__pycache__", ".pytest_cache", ".ruff_cache"}
-    prod_files = sorted(
+    all_py_files = sorted(
         path
         for path in REPO_ROOT.rglob("*.py")
-        if "tests" not in path.relative_to(REPO_ROOT).parts
-        and not any(part in skip_dirs for part in path.parts)
+        if not any(part in skip_dirs for part in path.parts)
     )
-    assert prod_files, "未扫描到任何生产 .py 文件"
+    assert all_py_files, "未扫描到任何 .py 文件"
 
-    offenders: list[str] = []
+    logging_offenders: list[str] = []
+    del_offenders: list[str] = []
+    prod_print_offenders: list[str] = []
     uses_astrbot_logger = False
-    for path in prod_files:
+    for path in all_py_files:
+        rel_parts = path.relative_to(REPO_ROOT).parts
         rel = path.relative_to(REPO_ROOT).as_posix()
+        is_test = "tests" in rel_parts
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
         for node in ast.walk(tree):
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if alias.name == "logging" or alias.name.startswith("logging."):
-                        offenders.append(f"{rel}:{node.lineno}: import {alias.name}")
+                        logging_offenders.append(
+                            f"{rel}:{node.lineno}: import {alias.name}"
+                        )
             elif isinstance(node, ast.ImportFrom):
                 mod = node.module or ""
                 if mod == "logging" or mod.startswith("logging."):
-                    offenders.append(f"{rel}:{node.lineno}: from {mod}")
-                if mod == "astrbot.api" and any(a.name == "logger" for a in node.names):
+                    logging_offenders.append(f"{rel}:{node.lineno}: from {mod}")
+                if (
+                    not is_test
+                    and mod == "astrbot.api"
+                    and any(a.name == "logger" for a in node.names)
+                ):
                     uses_astrbot_logger = True
             elif (
                 isinstance(node, ast.Attribute)
                 and isinstance(node.value, ast.Name)
                 and node.value.id == "logging"
             ):
-                offenders.append(f"{rel}:{node.lineno}: logging.{node.attr}")
+                logging_offenders.append(f"{rel}:{node.lineno}: logging.{node.attr}")
+            elif isinstance(node, ast.FunctionDef) and node.name == "__del__":
+                del_offenders.append(f"{rel}:{node.lineno}: def __del__")
             elif isinstance(node, ast.Call):
                 fn = node.func
+                if not is_test and isinstance(fn, ast.Name) and fn.id == "print":
+                    prod_print_offenders.append(f"{rel}:{node.lineno}: print()")
                 name = getattr(fn, "attr", None) or getattr(fn, "id", None)
                 if name in {"import_module", "__import__"}:
                     for arg in node.args:
@@ -461,12 +475,31 @@ def test_65_production_code_never_uses_stdlib_logging():
                             if arg.value == "logging" or arg.value.startswith(
                                 "logging."
                             ):
-                                offenders.append(
+                                logging_offenders.append(
                                     f"{rel}:{node.lineno}: {name}({arg.value!r})"
                                 )
 
-    assert offenders == [], "生产代码违规使用内置 logging:\n" + "\n".join(offenders)
+    assert logging_offenders == [], (
+        "全仓（含 tests/）违规使用标准库 logging:\n" + "\n".join(logging_offenders)
+    )
+    assert del_offenders == [], "全仓禁止定义 __del__:\n" + "\n".join(del_offenders)
+    assert prod_print_offenders == [], "生产代码禁止调用 print():\n" + "\n".join(
+        prod_print_offenders
+    )
     assert uses_astrbot_logger, "生产代码必须通过 astrbot.api.logger 输出日志"
+
+
+def test_67_gitattributes_and_kb_min_score_guidance():
+    """发版瘦身（export-ignore）与社区 kb_min_score 搭配说明齐备。"""
+    gitattributes = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8")
+    for pattern in (
+        "docs/architecture.png export-ignore",
+        "tests/ export-ignore",
+    ):
+        assert pattern in gitattributes, f".gitattributes 缺少 {pattern}"
+
+    readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    assert "kb_min_score" in readme, "README 应包含核心 kb_min_score 的温和搭配建议"
 
 
 def test_66_architecture_diagram_is_present_linked_and_timeless():

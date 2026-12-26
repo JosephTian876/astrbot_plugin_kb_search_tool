@@ -14,35 +14,93 @@
 
 from __future__ import annotations
 
-import logging
 import sys
 import types
 
 __all__ = [
     "CAPTURED",
+    "CRITICAL",
+    "DEBUG",
+    "ERROR",
     "FILTER",
+    "INFO",
     "SP",
+    "WARNING",
     "AstrMessageEvent",
     "FunctionTool",
+    "LogRecord",
     "ToolSet",
     "install",
 ]
 
+DEBUG = 10
+INFO = 20
+WARNING = 30
+ERROR = 40
+CRITICAL = 50
 
-class _Collector(logging.Handler):
-    """把日志记录收集到 ``CAPTURED``，让测试能断言"说了什么、说几次、什么级别"。"""
 
-    def emit(self, record: logging.LogRecord) -> None:
-        CAPTURED.append(record)
+class LogRecord:
+    """纯 Python 内存日志记录，替代标准库 ``logging.LogRecord``（满足全仓零 logging 门禁）。"""
+
+    def __init__(
+        self,
+        levelno: int,
+        msg: object,
+        args: tuple[object, ...] = (),
+        *,
+        exc_info: object = None,
+    ) -> None:
+        self.levelno = levelno
+        self.msg = msg
+        self.args = args
+        self.exc_info = exc_info
+
+    def getMessage(self) -> str:
+        text = str(self.msg)
+        if self.args:
+            return text % self.args
+        return text
+
+
+class _StubLogger:
+    """将日志收集到 ``CAPTURED`` 的零依赖内存 logger 替身。"""
+
+    def _emit(
+        self,
+        levelno: int,
+        msg: object,
+        *args: object,
+        exc_info: object = None,
+    ) -> None:
+        CAPTURED.append(LogRecord(levelno, msg, args, exc_info=exc_info))
+
+    def debug(self, msg: object, *args: object, **kwargs: object) -> None:
+        self._emit(DEBUG, msg, *args, exc_info=kwargs.get("exc_info"))
+
+    def info(self, msg: object, *args: object, **kwargs: object) -> None:
+        self._emit(INFO, msg, *args, exc_info=kwargs.get("exc_info"))
+
+    def warning(self, msg: object, *args: object, **kwargs: object) -> None:
+        self._emit(WARNING, msg, *args, exc_info=kwargs.get("exc_info"))
+
+    def error(self, msg: object, *args: object, **kwargs: object) -> None:
+        self._emit(ERROR, msg, *args, exc_info=kwargs.get("exc_info"))
+
+    def critical(self, msg: object, *args: object, **kwargs: object) -> None:
+        self._emit(CRITICAL, msg, *args, exc_info=kwargs.get("exc_info"))
+
+    def exception(self, msg: object, *args: object, **kwargs: object) -> None:
+        self._emit(ERROR, msg, *args, exc_info=kwargs.get("exc_info", True))
+
+    def log(self, levelno: int, msg: object, *args: object, **kwargs: object) -> None:
+        self._emit(levelno, msg, *args, exc_info=kwargs.get("exc_info"))
 
 
 #: 替身 logger 的输出。测试在每个用例开始前清空（见 conftest 的 autouse fixture）。
-CAPTURED: list[logging.LogRecord] = []
+CAPTURED: list[LogRecord] = []
 
-LOGGER = logging.getLogger("kbtool-test")
-LOGGER.setLevel(logging.DEBUG)  # DEBUG 也要收：注入成功只在 DEBUG 留痕
-LOGGER.propagate = False
-LOGGER.addHandler(_Collector())
+LOGGER = _StubLogger()
 
 
 class FunctionTool:

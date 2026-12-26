@@ -1,5 +1,19 @@
 # 更新日志
 
+## 0.3.2 - 2026-12-27
+
+插件市场全仓合规加固、发版归档瘦身与社区 `kb_min_score` 搭配指引。**无运行时破坏性变更，不改动用户任何核心配置。**
+
+### 市场合规与仓库瘦身
+
+- **移除测试套件中全部 3 处标准库 `import logging`**（`tests/_astrbot_stub.py`、`tests/test_compat_430.py`、`tests/test_main.py`），改用纯 Python 轻量内存日志替身，避免插件市场（`cloud.astrbot.app`）全仓扫描误伤测试文件。
+- **升级永久全仓 AST 合规门禁**（`tests/test_docs.py::test_65_entire_repo_never_uses_stdlib_logging_or_forbidden_constructs`）：覆盖包含 `tests/` 在内的全仓 `.py` 文件，统一校验零标准库 `logging`、零 `__del__`、生产代码零 `print()` 且严格使用 `astrbot.api.logger`。
+- **更新 `.gitattributes` 发版瘦身**：对 `docs/architecture.png`、`docs/architecture.html`、`tests/`、`.github/` 添加 `export-ignore`（保留 `logo.png` 供插件市场与面板显示）。
+
+### 文档与提示优化
+
+- 在 `README.md` 与 `_conf_schema.json` 中补充面向社区用户的温和搭配建议：说明如何将本插件与较高核心 `kb_min_score` 阈值组合使用，兼顾省 Token、降闲聊噪音与冷门设定随时按需检索。
+
 ## 0.3.1 - 2026-12-07
 
 双版本兼容 **AstrBot 4.30+**（含 `v4.30.3`）与 **AstrBot 4.23–4.29**（含 `v4.29.4`）。

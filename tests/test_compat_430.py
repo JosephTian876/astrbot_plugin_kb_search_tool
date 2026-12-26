@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 import sys
 import types
 
@@ -65,7 +64,7 @@ def _install_mock_430_kb_module(monkeypatch, tool_cls) -> None:
     )
 
 
-def _messages(records: list[logging.LogRecord], level: int) -> list[str]:
+def _messages(records: list[stub.LogRecord], level: int) -> list[str]:
     return [r.getMessage() for r in records if r.levelno == level]
 
 
@@ -95,8 +94,8 @@ def test_compat_430_resolves_knowledge_base_query_tool_without_get_builtin_tool(
     assert req2.func_tool is not None
     assert req1.func_tool.get_tool("astr_kb_search") is created[0]
     assert req2.func_tool.get_tool("astr_kb_search") is created[0]
-    assert _messages(logs, logging.WARNING) == []
-    assert _messages(logs, logging.ERROR) == []
+    assert _messages(logs, stub.WARNING) == []
+    assert _messages(logs, stub.ERROR) == []
 
 
 def test_compat_430_prefers_runtime_tool_over_legacy_get_builtin_tool(
@@ -117,7 +116,7 @@ def test_compat_430_prefers_runtime_tool_over_legacy_get_builtin_tool(
     assert req.func_tool is not None
     assert req.func_tool.get_tool("astr_kb_search") is v430_tool
     assert legacy_mgr.calls == 0, "命中 4.30 模块时不应再调用旧 get_builtin_tool"
-    assert _messages(logs, logging.ERROR) == []
+    assert _messages(logs, stub.ERROR) == []
 
 
 def test_compat_429_falls_back_smoothly_to_get_builtin_tool(plugin_module, hook, logs):
@@ -134,8 +133,8 @@ def test_compat_429_falls_back_smoothly_to_get_builtin_tool(plugin_module, hook,
     assert req.func_tool.get_tool("astr_kb_search") is v429_tool
     assert mgr.calls == 1
     assert "astrbot.core" not in sys.modules
-    assert _messages(logs, logging.WARNING) == []
-    assert _messages(logs, logging.ERROR) == []
+    assert _messages(logs, stub.WARNING) == []
+    assert _messages(logs, stub.ERROR) == []
 
 
 def test_compat_430_constructor_error_logs_once_and_self_heals(
@@ -160,7 +159,7 @@ def test_compat_430_constructor_error_logs_once_and_self_heals(
         hook(plugin, req)
         assert req.func_tool is None
 
-    errors = _messages(logs, logging.ERROR)
+    errors = _messages(logs, stub.ERROR)
     assert len(errors) == 1
     assert "kb tool init boom" in errors[0]
 
@@ -186,6 +185,6 @@ def test_compat_430_missing_class_and_no_legacy_getter_warns_once(
         hook(plugin, req)
         assert req.func_tool is None
 
-    warnings = _messages(logs, logging.WARNING)
+    warnings = _messages(logs, stub.WARNING)
     assert len(warnings) == 1
-    assert _messages(logs, logging.ERROR) == []
+    assert _messages(logs, stub.ERROR) == []

@@ -9,7 +9,7 @@
     "description": "仅在已配置知识库时注入",
     "type": "bool",
     "default": true,
-    "hint": "只在会话或主配置里选了非空知识库时注入（会话级优先）；不校验知识库是否存在。关闭后总是注入。"
+    "hint": "仅在会话或主配置选了非空知识库时注入（会话优先，关闭总注入）；建议搭配较高 kb_min_score。"
   },
   "respect_provider_tool_support": {
     "description": "尊重当前模型的工具能力声明",

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import logging
 import re
 import sys
 from pathlib import Path
@@ -289,13 +288,13 @@ def test_01_injects_the_core_builtin_instance(plugin_module, hook, logs, hook_kw
     assert hook_kwargs == [{"priority": plugin_module.HOOK_PRIORITY}]
 
     # 启动只有一行 INFO（不含版本号：核心在同一屏已经打过）；注入成功只在 DEBUG 留痕。
-    assert len(messages(logs, logging.INFO)) == 1
-    assert "已加载" in messages(logs, logging.INFO)[0]
-    injected = messages(logs, logging.DEBUG)
+    assert len(messages(logs, stub.INFO)) == 1
+    assert "已加载" in messages(logs, stub.INFO)[0]
+    injected = messages(logs, stub.DEBUG)
     assert len(injected) == 1, "成功注入必须有一条 DEBUG，否则运行期完全不可观测"
     assert plugin_module.KB_TOOL_NAME in injected[0]
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_02_no_kb_skips_injection_and_warns_exactly_once(plugin_module, hook, logs):
@@ -307,7 +306,7 @@ def test_02_no_kb_skips_injection_and_warns_exactly_once(plugin_module, hook, lo
         hook(plugin, req)
         assert req.func_tool is None
 
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1, "同一份日志里只应有一条告警，否则会刷屏"
     assert "only_when_kb_configured" in warnings[0], "告警必须告诉用户怎么自救"
     assert context.config_umos == ["aiocqhttp:FriendMessage:10086"] * 3
@@ -327,7 +326,7 @@ def test_03_session_level_kb_ids_inject_even_if_global_kb_names_empty(
     assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
     # 会话级配置优先时不该去读主配置（与核心 retrieve_knowledge_base 的分支一致）。
     assert context.config_umos == []
-    assert messages(logs, logging.WARNING) == []
+    assert messages(logs, stub.WARNING) == []
 
 
 def test_04_session_level_kb_ids_empty_disables_injection(plugin_module, hook, sp):
@@ -352,9 +351,9 @@ def test_05_disabled_plugin_does_not_touch_the_request(plugin_module, hook, logs
 
     assert req.func_tool is None
     assert manager.calls == 1, "关闭后连「取工具」都不该再做"
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
-    assert plugin_module.KB_TOOL_NAME in messages(logs, logging.INFO)[0]
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
+    assert plugin_module.KB_TOOL_NAME in messages(logs, stub.INFO)[0]
 
 
 def test_06_creates_a_tool_set_when_request_has_none(plugin_module, hook):
@@ -391,16 +390,16 @@ def test_08_resolve_failure_is_contained_then_self_heals(plugin_module, hook, lo
         tool_raises=KeyError("Builtin tool astr_kb_search is not registered."),
     )
 
-    errors = messages(logs, logging.ERROR)
+    errors = messages(logs, stub.ERROR)
     assert len(errors) == 1
     assert "4.23" in errors[0], "ERROR 必须告诉用户去确认什么（版本/注册表）"
-    assert logs[-1].levelno == logging.ERROR, "故障时最后一条日志应是 ERROR"
+    assert logs[-1].levelno == stub.ERROR, "故障时最后一条日志应是 ERROR"
 
     # 运行期仍取不到：不抛、不刷屏、不注入。
     req = stub.ProviderRequest()
     hook(plugin, req)
     assert req.func_tool is None
-    assert len(messages(logs, logging.ERROR)) == 1
+    assert len(messages(logs, stub.ERROR)) == 1
 
     # 工具恢复 → 下一个请求自动注入，不需要重载插件。
     manager.raises = None
@@ -429,7 +428,7 @@ def test_09_injection_exception_does_not_escape_the_hook(plugin_module, hook, lo
         hook(plugin, req)  # 不抛即通过
         assert req.func_tool.tools == [], "抛了就不该留下半截注入"
 
-    errors = messages(logs, logging.ERROR)
+    errors = messages(logs, stub.ERROR)
     assert len(errors) == 1, f"3 次同一原因只该 1 条 ERROR，实际 {errors}"
     assert "boom" in errors[0]
     assert "只报一次" in errors[0], "文案要说清后面不再重复，否则用户以为日志丢了"
@@ -456,7 +455,7 @@ def test_09b_get_tool_that_raises_is_logged_once_and_never_escapes(
         assert req.func_tool.tools == []
     assert context.provider_calls == [], "判重阶段就退出了，轮不到 provider 判定"
 
-    errors = messages(logs, logging.ERROR)
+    errors = messages(logs, stub.ERROR)
     assert len(errors) == 1, f"3 次同一原因只该 1 条 ERROR，实际 {errors}"
     assert "get_tool boom" in errors[0]
 
@@ -480,7 +479,7 @@ def test_09c_tool_operation_errors_are_deduped_per_reason_not_per_type(
         hook(plugin, req)
         assert req.func_tool.tools == []
 
-    errors = messages(logs, logging.ERROR)
+    errors = messages(logs, stub.ERROR)
     assert len(errors) == 2, f"两种原因各一条，实际 {errors}"
     assert any("first reason" in m for m in errors)
     assert any("second reason" in m for m in errors)
@@ -544,15 +543,15 @@ def test_11b_kb_probe_failure_is_logged_once_and_stays_fail_open(
         assert req.func_tool is not None, "日志降噪绝不改变 fail-open"
         assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
 
-    probe = [m for m in messages(logs, logging.DEBUG) if "判定知识库可用性失败" in m]
+    probe = [m for m in messages(logs, stub.DEBUG) if "判定知识库可用性失败" in m]
     assert len(probe) == 1, f"3 次同一异常只该 1 条，实际 {probe}"
     assert "database is locked" in probe[0], "要留下真正的原因"
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
     # 换一个原因 → 再报一条（去重键含摘要，不是"只报一次就永远闭嘴"）。
     sp.error = RuntimeError("database is locked (retry 2)")
     hook(plugin, stub.ProviderRequest())
-    probe = [m for m in messages(logs, logging.DEBUG) if "判定知识库可用性失败" in m]
+    probe = [m for m in messages(logs, stub.DEBUG) if "判定知识库可用性失败" in m]
     assert len(probe) == 2
 
 
@@ -645,19 +644,19 @@ def test_16_skips_injection_when_modalities_excludes_tool_use(
         hook(plugin, req)
         assert req.func_tool is None
 
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1, "同一 provider+model 只告警一次，否则每请求刷屏"
     assert "tool_use" in warnings[0] and "respect_provider_tool_support" in warnings[0]
     assert "siliconflow/qwen3-vl-30b-a3b" in warnings[0], "告警必须指出是哪个 provider"
-    assert messages(logs, logging.DEBUG) == [], "跳过时不该有注入日志"
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.DEBUG) == [], "跳过时不该有注入日志"
+    assert messages(logs, stub.ERROR) == []
     # 仍然每请求都查：用户切了 provider/模型要立刻生效，而不是沿用上次判断。
     assert context.provider_calls == ["async:aiocqhttp:FriendMessage:10086"] * 3
 
     # 换了模型（同一 provider id）→ 必须再提醒一次：去重键是 provider+model。
     plugin2, _, _, _ = make_provider_case(plugin_module, ["text"], model="qwen3-vl-7b")
     hook(plugin2, stub.ProviderRequest())
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 2 and "qwen3-vl-7b" in warnings[1]
 
 
@@ -670,9 +669,9 @@ def test_17_injects_when_modalities_lists_tool_use(plugin_module, hook, logs):
 
     assert req.func_tool is not None
     assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
-    debug = messages(logs, logging.DEBUG)
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
+    debug = messages(logs, stub.DEBUG)
     assert len(debug) == 1, "支持工具是正常路径：只留一条注入 DEBUG"
     assert plugin_module.KB_TOOL_NAME in debug[0]
     assert context.provider_calls == ["async:aiocqhttp:FriendMessage:10086"]
@@ -705,9 +704,9 @@ def test_18_unknown_or_unconfigured_modalities_fail_open(
 
     assert req.func_tool is not None, f"{reason} 不能被当成'不支持工具'"
     assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
-    debug = messages(logs, logging.DEBUG)
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
+    debug = messages(logs, stub.DEBUG)
     assert len(debug) == 2, f"{reason}：一条'按支持处理'的 DEBUG + 一条注入 DEBUG"
     assert sum("按支持处理" in message for message in debug) == 1
 
@@ -726,8 +725,8 @@ def test_19_provider_probe_exception_fails_open_with_one_debug(
         assert req.func_tool is not None
         assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
 
-    assert messages(logs, logging.ERROR) == [], "探测异常必须自己吞掉"
-    debug = messages(logs, logging.DEBUG)
+    assert messages(logs, stub.ERROR) == [], "探测异常必须自己吞掉"
+    debug = messages(logs, stub.DEBUG)
     assert sum("按支持处理" in message for message in debug) == 1, (
         "同一原因只 DEBUG 一次"
     )
@@ -752,10 +751,10 @@ def test_20_provider_none_fails_open(plugin_module, hook, logs):
         assert req.func_tool is not None
         assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
 
-    debug = messages(logs, logging.DEBUG)
+    debug = messages(logs, stub.DEBUG)
     assert sum("provider=None" in message for message in debug) == 1
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
     assert len(context.provider_calls) == 2
 
 
@@ -789,11 +788,11 @@ def test_21_non_chat_provider_fails_open(plugin_module, hook, logs, case):
 
     assert req.func_tool is not None
     assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
-    debug = messages(logs, logging.DEBUG)
+    debug = messages(logs, stub.DEBUG)
     assert sum("按支持处理" in message for message in debug) == 1
     assert sum(expected in message for message in debug) == 1
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 @pytest.mark.parametrize(
@@ -823,8 +822,8 @@ def test_22_legacy_context_falls_back_to_sync_getter(
     assert (req.func_tool is not None) is injected
     if injected:
         assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
-    assert messages(logs, logging.ERROR) == []
-    assert len(messages(logs, logging.WARNING)) == (0 if injected else 1)
+    assert messages(logs, stub.ERROR) == []
+    assert len(messages(logs, stub.WARNING)) == (0 if injected else 1)
 
 
 def test_22b_no_provider_api_is_a_silent_fail_open(plugin_module, hook, logs):
@@ -842,10 +841,10 @@ def test_22b_no_provider_api_is_a_silent_fail_open(plugin_module, hook, logs):
     assert req.func_tool is not None
     assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
     assert context.provider_calls == []
-    debug = messages(logs, logging.DEBUG)
+    debug = messages(logs, stub.DEBUG)
     assert len(debug) == 1 and plugin_module.KB_TOOL_NAME in debug[0]
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_23_switch_off_never_queries_the_provider(plugin_module, hook, logs):
@@ -873,9 +872,9 @@ def test_23_switch_off_never_queries_the_provider(plugin_module, hook, logs):
         assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
         assert context.provider_calls == []
 
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
-    assert len(messages(logs, logging.DEBUG)) == 2, "两次跑都只有注入那一条 DEBUG"
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
+    assert len(messages(logs, stub.DEBUG)) == 2, "两次跑都只有注入那一条 DEBUG"
 
 
 @pytest.mark.parametrize(
@@ -926,13 +925,13 @@ def test_24_selected_provider_is_what_gets_judged(
     assert (req.func_tool is not None) is injected
     if injected:
         assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
-        assert messages(logs, logging.WARNING) == []
+        assert messages(logs, stub.WARNING) == []
     else:
-        warnings = messages(logs, logging.WARNING)
+        warnings = messages(logs, stub.WARNING)
         assert len(warnings) == 1
         expected_id = selected if selected_modalities is not None else "p-session"
         assert expected_id in warnings[0], "告警必须指出真正被判否的那个 provider"
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 @pytest.mark.parametrize(
@@ -964,10 +963,10 @@ def test_25_image_requests_fail_open_only_when_fallback_is_possible(
     assert (req.func_tool is not None) is injected
     if injected:
         assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
-    debug = messages(logs, logging.DEBUG)
+    debug = messages(logs, stub.DEBUG)
     assert sum("fallback" in message for message in debug) == int(fallback_debug)
-    assert len(messages(logs, logging.WARNING)) == (0 if injected else 1)
-    assert messages(logs, logging.ERROR) == []
+    assert len(messages(logs, stub.WARNING)) == (0 if injected else 1)
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_26_no_kb_returns_before_the_provider_probe(plugin_module, hook, logs):
@@ -985,10 +984,10 @@ def test_26_no_kb_returns_before_the_provider_probe(plugin_module, hook, logs):
         assert req.func_tool is None
 
     assert context.provider_calls == [], "最常见的早退路径不该付 provider 查询成本"
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1, "只出既有的 no-KB 告警（一次），不叠加 provider 告警"
     assert "only_when_kb_configured" in warnings[0]
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 # ---------------------------------------------------------------------------
@@ -1040,9 +1039,9 @@ def test_43_prefilter_skips_the_provider_query_when_nobody_declares_unsupported(
         "预筛成立时不该有任何 provider 查询（含 DB 点查）"
     )
     assert context.all_providers_calls == 3, "预筛本身每请求扫一次（纯内存，微秒级）"
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
-    assert len(messages(logs, logging.DEBUG)) == 3, "每请求一条注入 DEBUG，不额外加日志"
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
+    assert len(messages(logs, stub.DEBUG)) == 3, "每请求一条注入 DEBUG，不额外加日志"
 
 
 @pytest.mark.parametrize(
@@ -1107,9 +1106,9 @@ def test_45_prefilter_proof_cannot_rescue_an_unsupported_current_provider(
 
     assert req.func_tool is None, "预筛不能把'不支持'放行"
     assert context.provider_calls == ["async:aiocqhttp:FriendMessage:10086"]
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1 and "tool_use" in warnings[0]
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_46_prefilter_is_skipped_when_the_context_has_no_get_all_providers(
@@ -1132,7 +1131,7 @@ def test_46_prefilter_is_skipped_when_the_context_has_no_get_all_providers(
     assert context.provider_calls == ["async:aiocqhttp:FriendMessage:10086"], (
         "没有预筛能力时照旧查一次"
     )
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_47_prefilter_failure_falls_back_instead_of_breaking_injection(
@@ -1153,7 +1152,7 @@ def test_47_prefilter_failure_falls_back_instead_of_breaking_injection(
     assert req.func_tool is not None
     assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
     assert context.provider_calls == ["async:aiocqhttp:FriendMessage:10086"]
-    assert messages(logs, logging.ERROR) == [], "预筛失败不该产生任何 ERROR"
+    assert messages(logs, stub.ERROR) == [], "预筛失败不该产生任何 ERROR"
 
 
 def test_47b_prefilter_treats_an_unreadable_session_preference_as_unproven(
@@ -1184,7 +1183,7 @@ def test_47b_prefilter_treats_an_unreadable_session_preference_as_unproven(
     assert context.provider_calls == ["async:aiocqhttp:FriendMessage:10086"], (
         "预筛证明不了时必须退回查一次 DB"
     )
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_48_prefilter_is_disabled_for_session_selected_provider(
@@ -1596,9 +1595,9 @@ def test_79_terminate_window_cannot_be_skipped_by_the_prefilter(
         f"[{reason}] 窗口期必须查一次 provider：预筛在这里只能'证明不了'"
     )
     assert req.func_tool is None, f"[{reason}] 预筛不得把'明确不支持'放行"
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1 and "tool_use" in warnings[0]
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
     if prefilter_available:
         assert context.all_providers_calls == 1, "预筛本身确实被问过一次（不是没走到）"
 
@@ -1640,8 +1639,8 @@ def test_27_non_standard_func_tool_warns_once_and_skips_injection(
             "形状判重阶段就退出了，轮不到 provider 判定"
         )
 
-    assert messages(logs, logging.ERROR) == [], "不再有每请求一条的 ERROR"
-    warnings = messages(logs, logging.WARNING)
+    assert messages(logs, stub.ERROR) == [], "不再有每请求一条的 ERROR"
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 2, "每个插件实例各一条（3 个请求也只报 1 次）"
     assert all("get_tool" in message for message in warnings)
     assert all("FunctionToolBag" in message for message in warnings), (
@@ -1666,8 +1665,8 @@ def test_27b_non_standard_func_tool_missing_add_tool_too(plugin_module, hook, lo
     for _ in range(3):
         hook(plugin, stub.ProviderRequest(func_tool=bag))
 
-    assert messages(logs, logging.ERROR) == []
-    warnings = messages(logs, logging.WARNING)
+    assert messages(logs, stub.ERROR) == []
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1
     assert "GetOnlyBag" in warnings[0]
     assert context.provider_calls == [], "形状不对时不该继续往下走"
@@ -1683,14 +1682,14 @@ def test_27c_non_standard_func_tool_does_not_poison_later_requests(
         pass
 
     hook(plugin, stub.ProviderRequest(func_tool=Weird()))
-    assert len(messages(logs, logging.WARNING)) == 1
+    assert len(messages(logs, stub.WARNING)) == 1
 
     req = stub.ProviderRequest()
     hook(plugin, req)
     assert req.func_tool is not None
     assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
-    assert len(messages(logs, logging.WARNING)) == 1, "正常请求不该再报一次"
-    assert messages(logs, logging.ERROR) == []
+    assert len(messages(logs, stub.WARNING)) == 1, "正常请求不该再报一次"
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_28_conf_schema_and_plugin_read_the_same_config_keys(plugin_module):
@@ -1792,23 +1791,23 @@ def test_29_switch_off_is_observably_identical_to_0_2_0(
         assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
         # 逐字断言：开关关闭时这一行与 0.2.0 的**唯一**差异就是末尾多了"判定对象=..."，
         # 而且它诚实地写着"未查询"（因为确实一次都没查）。级别、条数、前面那段文案都不变。
-        assert messages(logs, logging.DEBUG) == [
+        assert messages(logs, stub.DEBUG) == [
             f"[KBTool] 注入 {plugin_module.KB_TOOL_NAME}，工具数=1，"
             "判定对象=未查询（respect_provider_tool_support=false）"
         ]
-        assert messages(logs, logging.WARNING) == []
+        assert messages(logs, stub.WARNING) == []
     else:
         assert req.func_tool is None
-        assert messages(logs, logging.DEBUG) == []
+        assert messages(logs, stub.DEBUG) == []
         # 逐字断言（第 3 处已声明差异）：0.2.0 的文案只有前两句，0.3.0 多了括号里那句。
         # 这条分支此前只断言"1 条 WARNING"，于是"文案逐条相同"这句承诺在**默认可见**的
         # WARNING 上从来没被钉住 —— R7 §8.3 正是从这个缺口里发现第三处差异的。
-        assert messages(logs, logging.WARNING) == [
+        assert messages(logs, stub.WARNING) == [
             "[KBTool] 当前会话与主配置都没有可用知识库，已跳过注入工具；"
             "如需强制注入请关闭 only_when_kb_configured。"
             "（本条每个插件生命周期只提示一次：之后别的会话遇到同样情况不再重复。）"
         ], "第 3 处已声明差异：文案比 0.2.0 多了'只提示一次'那句，必须逐字钉住"
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_30_only_when_kb_configured_off_injects_without_kb(plugin_module, hook, logs):
@@ -1830,7 +1829,7 @@ def test_30_only_when_kb_configured_off_injects_without_kb(plugin_module, hook, 
     hook(plugin, req)
     assert req.func_tool is not None, "关掉知识库闸门后应立即注入"
     assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
-    assert messages(logs, logging.WARNING) == [], "没有知识库告警：闸门已关"
+    assert messages(logs, stub.WARNING) == [], "没有知识库告警：闸门已关"
 
     # 同一份配置，provider 明确不支持工具 → 仍然跳过（知识库闸门关不代表 provider 闸门关）。
     plugin2, _, _, _ = make_plugin(
@@ -1843,9 +1842,9 @@ def test_30_only_when_kb_configured_off_injects_without_kb(plugin_module, hook, 
     req2 = stub.ProviderRequest()
     hook(plugin2, req2)
     assert req2.func_tool is None
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1 and "tool_use" in warnings[0]
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 # ---------------------------------------------------------------------------
@@ -1899,8 +1898,8 @@ def test_32_bool_settings_accept_the_explicit_whitelist(
     plugin, _, _, _ = make_plugin(plugin_module, config={key: value})
 
     assert getattr(plugin, attr) is expected
-    assert messages(logs, logging.WARNING) == [], "白名单内的值不该告警"
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.WARNING) == [], "白名单内的值不该告警"
+    assert messages(logs, stub.ERROR) == []
 
 
 @pytest.mark.parametrize("key", sorted(BOOL_SETTINGS))
@@ -1919,12 +1918,12 @@ def test_33_unrecognized_bool_value_uses_the_default_with_one_warning(
     plugin, _, _, _ = make_plugin(plugin_module, config={key: value})
 
     assert getattr(plugin, attr) is default
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1, f"{value!r} 应恰好一条告警，实际 {warnings}"
     assert key in warnings[0], "告警必须指出是哪个键"
     assert "无法识别" in warnings[0], "告警必须说明原因，而不是静默"
     assert str(default) in warnings[0], "告警必须说明实际用了哪个默认值"
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_33b_unrecognized_bool_warns_once_per_plugin_not_per_request(
@@ -1945,13 +1944,13 @@ def test_33b_unrecognized_bool_warns_once_per_plugin_not_per_request(
         assert req.func_tool is None, "取值失败后回落默认 True，闸门照常生效"
 
     config_warnings = [
-        message for message in messages(logs, logging.WARNING) if "无法识别" in message
+        message for message in messages(logs, stub.WARNING) if "无法识别" in message
     ]
     assert len(config_warnings) == 1, f"只该有加载期那一条，实际 {config_warnings}"
     # 闸门本身仍然按默认 True 生效，所以另有 1 条「未勾 tool_use」的 provider 告警
     # （它按 provider+model 去重，3 次请求只 1 条）—— 两类告警互不干扰。
-    assert len(messages(logs, logging.WARNING)) == 2
-    assert messages(logs, logging.ERROR) == []
+    assert len(messages(logs, stub.WARNING)) == 2
+    assert messages(logs, stub.ERROR) == []
     assert plugin.respect_provider_tool_support is True
 
 
@@ -1980,8 +1979,8 @@ def test_34_string_false_really_closes_the_provider_gate(
     assert context.provider_calls == [], "闸门已关：一次 provider 查询都不该发生"
     assert req.func_tool is not None, "闸门关闭 → 回到 0.2.0 的「总是注入」"
     assert req.func_tool.get_tool(plugin_module.KB_TOOL_NAME) is tool
-    assert messages(logs, logging.WARNING) == []
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.WARNING) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_35_unknown_config_key_warns_once_and_is_ignored(plugin_module, hook, logs):
@@ -1994,7 +1993,7 @@ def test_35_unknown_config_key_warns_once_and_is_ignored(plugin_module, hook, lo
     plugin, _, _, _ = make_plugin(plugin_module, kb_names=["kb1"], config={typo: False})
 
     assert plugin.respect_provider_tool_support is True, "拼错的键不该生效"
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1, f"未知键应恰好一条告警，实际 {warnings}"
     assert typo in warnings[0], "告警必须列出拼错的那个键"
     assert "respect_provider_tool_support" in warnings[0], "告警要给出可用键"
@@ -2002,8 +2001,8 @@ def test_35_unknown_config_key_warns_once_and_is_ignored(plugin_module, hook, lo
 
     for _ in range(3):  # 请求期不再重复
         hook(plugin, stub.ProviderRequest())
-    assert len(messages(logs, logging.WARNING)) == 1
-    assert messages(logs, logging.ERROR) == []
+    assert len(messages(logs, stub.WARNING)) == 1
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_35b_unknown_config_keys_are_listed_in_one_warning(plugin_module, logs):
@@ -2014,11 +2013,11 @@ def test_35b_unknown_config_keys_are_listed_in_one_warning(plugin_module, logs):
         config={"enable": True, "enalbe": False, "only_when_kb_configured": "maybe"},
     )
 
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 2, "一条未知键 + 一条取值无法识别（各自一次）"
     unknown = [message for message in warnings if "enalbe" in message]
     assert len(unknown) == 1
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 # ---------------------------------------------------------------------------
@@ -2038,18 +2037,18 @@ def test_36_registry_returning_none_warns_once_and_self_heals(
         plugin_module, kb_names=["kb1"], tool_returns_none=True
     )
 
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1, f"返回 None 必须有且只有一条 WARNING，实际 {warnings}"
     assert plugin_module.KB_TOOL_NAME in warnings[0]
     assert "None" in warnings[0], "文案要点明是返回 None，而不是异常"
-    assert messages(logs, logging.ERROR) == [], "返回 None 不是异常，不该用 ERROR"
+    assert messages(logs, stub.ERROR) == [], "返回 None 不是异常，不该用 ERROR"
 
     # 请求期：不注入、也不再重复告警（每个请求都会重试，重试不能刷屏）。
     for _ in range(2):
         req = stub.ProviderRequest()
         hook(plugin, req)
         assert req.func_tool is None
-    assert len(messages(logs, logging.WARNING)) == 1
+    assert len(messages(logs, stub.WARNING)) == 1
     assert manager.calls == 3, "启动一次 + 每次请求各重试一次（自愈的前提）"
 
     # 注册表恢复 → 下一个请求自动注入，不需要重载插件。
@@ -2086,12 +2085,12 @@ def test_37_exception_dedupe_uses_the_message_summary(plugin_module, hook, logs)
     run_once()  # 同一句话重复：不该再记
 
     debug = [
-        message for message in messages(logs, logging.DEBUG) if "按支持处理" in message
+        message for message in messages(logs, stub.DEBUG) if "按支持处理" in message
     ]
     assert len(debug) == 2, f"两种原因各一条，实际 {debug}"
     assert any("first reason" in message for message in debug)
     assert any("second reason" in message for message in debug)
-    assert messages(logs, logging.ERROR) == [], "探测异常必须自己吞掉"
+    assert messages(logs, stub.ERROR) == [], "探测异常必须自己吞掉"
 
 
 def test_37b_exception_summary_is_truncated_to_80_chars(plugin_module, hook, logs):
@@ -2110,7 +2109,7 @@ def test_37b_exception_summary_is_truncated_to_80_chars(plugin_module, hook, log
     hook(plugin, stub.ProviderRequest())
 
     debug = [
-        message for message in messages(logs, logging.DEBUG) if "按支持处理" in message
+        message for message in messages(logs, stub.DEBUG) if "按支持处理" in message
     ]
     assert len(debug) == 1, "前 80 字相同时应视为同一原因（键不能无限增长）"
 
@@ -2133,7 +2132,7 @@ def test_53_injection_debug_names_the_provider_that_was_judged(
     req = stub.ProviderRequest()
     hook(plugin, req)
 
-    debug = messages(logs, logging.DEBUG)
+    debug = messages(logs, stub.DEBUG)
     assert len(debug) == 1
     assert f"[KBTool] 注入 {plugin_module.KB_TOOL_NAME}，工具数=1，" in debug[0]
     assert "判定对象=siliconflow/qwen3-vl-30b-a3b（模型 qwen3-vl-30b-a3b）" in debug[0]
@@ -2156,7 +2155,7 @@ def test_54_injection_debug_does_not_invent_a_provider_when_none_was_judged(
         provider_api=("async",),
     )
     hook(plugin, stub.ProviderRequest())
-    text = messages(logs, logging.DEBUG)[0]
+    text = messages(logs, stub.DEBUG)[0]
     assert "判定对象=未查询（respect_provider_tool_support=false）" in text
     assert "stale/p" not in text, "开关关闭时不该出现任何 provider 名（那是编造）"
 
@@ -2171,7 +2170,7 @@ def test_54_injection_debug_does_not_invent_a_provider_when_none_was_judged(
         all_providers=[steady],
     )
     hook(plugin2, stub.ProviderRequest())
-    text2 = messages(logs, logging.DEBUG)[0]
+    text2 = messages(logs, stub.DEBUG)[0]
     assert "判定对象=未查询（静态预筛" in text2
     assert "p-steady" not in text2, "预筛没查 provider，写具体名字等于编造"
     assert context2.provider_calls == []
@@ -2193,7 +2192,7 @@ def test_55_injection_debug_has_no_stale_label_after_a_judged_request(
 
     hook(plugin, stub.ProviderRequest())
 
-    text = messages(logs, logging.DEBUG)[0]
+    text = messages(logs, stub.DEBUG)[0]
     assert "p-first" not in text, "上一次请求的 provider 不能漏进这一次的日志"
     assert "判定对象=未查询（respect_provider_tool_support=false）" in text
     assert context.provider_calls == []
@@ -2210,7 +2209,7 @@ def test_56_unknown_provider_case_says_where_to_look(plugin_module, hook, logs):
 
     hook(plugin, stub.ProviderRequest())
 
-    debug = messages(logs, logging.DEBUG)
+    debug = messages(logs, stub.DEBUG)
     assert sum("按支持处理" in message for message in debug) == 1
     injected = [message for message in debug if "注入" in message]
     assert len(injected) == 1
@@ -2242,11 +2241,11 @@ def test_57_unknown_logged_is_bounded_at_64(plugin_module, hook, logs):
         assert len(plugin._unknown_logged) <= 64, "集合不得突破上界"
 
     assert len(plugin._unknown_logged) == 64, "到顶后不再收新键（不是清空重来）"
-    debug = messages(logs, logging.DEBUG)
+    debug = messages(logs, stub.DEBUG)
     assert sum("按支持处理" in m for m in debug) == 64, "只有前 64 个原因留下 DEBUG"
     assert sum("不再记录" in m for m in debug) == 1, "到顶这件事要说一次，不能静默"
     assert len([m for m in debug if "按支持处理" in m or "不再记录" in m]) == 65
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_57b_two_hundred_distinct_reasons_stay_within_the_declared_bound(
@@ -2269,7 +2268,7 @@ def test_57b_two_hundred_distinct_reasons_stay_within_the_declared_bound(
         hook(plugin, req)
         assert req.func_tool is not None, "日志上界绝不能影响 fail-open"
 
-    debug = messages(logs, logging.DEBUG)
+    debug = messages(logs, stub.DEBUG)
     reason_lines = [m for m in debug if "按支持处理" in m or "不再记录" in m]
     assert len(reason_lines) <= 65, (
         f"200 个不同原因只允许 ≤65 条，实际 {len(reason_lines)}"
@@ -2277,7 +2276,7 @@ def test_57b_two_hundred_distinct_reasons_stay_within_the_declared_bound(
     assert sum("按支持处理" in m for m in debug) == 64
     assert sum("不再记录" in m for m in debug) == 1
     assert len(plugin._unknown_logged) == 64
-    assert messages(logs, logging.ERROR) == []
+    assert messages(logs, stub.ERROR) == []
 
 
 def test_57c_debug_noise_does_not_starve_the_error_bucket(plugin_module, hook, logs):
@@ -2305,7 +2304,7 @@ def test_57c_debug_noise_does_not_starve_the_error_bucket(plugin_module, hook, l
     for _ in range(3):
         hook(plugin, stub.ProviderRequest(func_tool=ExplodingToolSet()))
 
-    errors = messages(logs, logging.ERROR)
+    errors = messages(logs, stub.ERROR)
     assert len(errors) == 1, f"ERROR 预算与 DEBUG 噪音无关，实际 {errors}"
     assert "injection boom" in errors[0]
 
@@ -2327,7 +2326,7 @@ def test_58_no_kb_warning_says_it_is_reported_once_per_plugin(
     ):
         hook(plugin, stub.ProviderRequest(), umo=umo)
 
-    warnings = messages(logs, logging.WARNING)
+    warnings = messages(logs, stub.WARNING)
     assert len(warnings) == 1, "跨会话也只有一条（这就是必须把文案写诚实的原因）"
     assert "只提示一次" in warnings[0], "文案要说明它是全局一次，而不是每会话一次"
     assert "only_when_kb_configured" in warnings[0], "仍然要给出自救开关"
