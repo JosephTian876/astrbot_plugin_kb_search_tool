@@ -86,6 +86,12 @@ _FALSE_TOKENS = frozenset({"0", "false", "no", "off"})
 #: 日志上界。一次性提示把"看不见新原因"这件事说出来，比静默刷屏好。
 _UNKNOWN_LOG_CAP = 64
 
+#: ``_warned_unsupported`` 的上界，口径与 ``_UNKNOWN_LOG_CAP`` 一致：极端部署下
+#: ``(provider_id, model)`` 组合可能随外部输入无限增长（provider id 兜底形如
+#: ``Type@model``），到顶后不再记录新组合——丢的只是"同一原因只 WARNING 一次"的
+#: 去重效果，判定与注入行为不受任何影响。
+_WARNED_UNSUPPORTED_CAP = 64
+
 
 class _OnceLog:
     """有界的"只报一次"判据：同一个键放行一次，集合到顶后**不再放行**新键。
@@ -924,6 +930,8 @@ class KBSearchToolPlugin(Star):
             provider_id = f"{type(provider).__name__}@{model}"
         key = (provider_id, str(model))
         if key in self._warned_unsupported:
+            return
+        if len(self._warned_unsupported) >= _WARNED_UNSUPPORTED_CAP:
             return
         self._warned_unsupported.add(key)
         logger.warning(
